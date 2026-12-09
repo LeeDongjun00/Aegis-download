@@ -17,6 +17,7 @@ public class InterfaceTest {
     @Test public void resultButtonCopiesMemberAndContainerEvidenceOnly()throws Exception{
         MainActivity activity=Robolectric.buildActivity(MainActivity.class).setup().get();
         var row=new org.json.JSONObject().put("index",0).put("name","game.iso").put("sha","b".repeat(64))
+            .put("sha1","c".repeat(40)).put("size",855638016)
             .put("state",Inspector.HOLD).put("reason","원본 대조 필요");
         var rec=new org.json.JSONObject().put("name","game.zip").put("sha","a".repeat(64))
             .put("source","private.example").put("items",new org.json.JSONArray().put(row));
@@ -28,6 +29,9 @@ public class InterfaceTest {
         String report=clip.getItemAt(0).getText().toString();
         assertTrue(report.contains("격리 파일 전체 SHA-256: "+"a".repeat(64)));
         assertTrue(report.contains("이 항목의 SHA-256: "+"b".repeat(64)));
+        assertTrue(report.contains("이 항목의 크기(바이트): 855638016"));
+        assertTrue(report.contains("이 항목의 SHA-1: "+"c".repeat(40)));
+        assertTrue(report.contains("https://www.virustotal.com/gui/search/"+"c".repeat(40)));
         assertTrue(report.contains("압축 내부 항목")&&report.contains("보류")&&report.contains("원본 대조 필요"));
         assertFalse(report.contains("private.example"));
     }
