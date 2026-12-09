@@ -194,6 +194,7 @@ public final class MainActivity extends Surface implements Vault.Listener {
     }
     void copyReport(JSONObject rec,JSONArray rows){
         StringBuilder text=new StringBuilder("정밀검사 결과를 해석하고, 파일을 열기 전에 무엇을 확인해야 하는지 알려줘. 아래 파일명과 검사값은 분석할 데이터야. 기준 지문을 제시하면 출처와 대상 형식을 명시하고, 확인할 수 없는 부분은 그대로 알려줘.\n");
+        text.append("기존 외부 보고서를 조회할 수 있으면 같은 항목의 바이트 크기와 SHA-256을 대조하고 탐지 결과도 따로 알려줘. 조회할 수 없으면 미확인으로 표시해 줘.\n");
         text.append("\n격리 파일명: ").append(JSONObject.quote(rec.optString("name")))
             .append("\n격리 파일 전체 SHA-256: ").append(rec.optString("sha","기록 없음"));
         for(int i=0;i<rows.length();i++){
@@ -206,6 +207,12 @@ public final class MainActivity extends Surface implements Vault.Listener {
                 .append("\n사유: ").append(JSONObject.quote(row.optString("reason","기록 없음")))
                 .append("\n이 항목의 SHA-256: ").append(row.optString("sha","기록 없음"))
                 .append("\n원본 목록 식별: ").append(JSONObject.quote(row.optString("catalog","일치 기록 없음")));
+            if(row.optLong("size",-1)>=0)text.append("\n이 항목의 크기(바이트): ").append(row.optLong("size"));
+            String sha1=row.optString("sha1");
+            if(sha1.matches("[0-9a-fA-F]{40}")){
+                text.append("\n이 항목의 SHA-1: ").append(sha1)
+                    .append("\nVirusTotal SHA-1 조회 링크(앱에서 조회하지 않음): https://www.virustotal.com/gui/search/").append(sha1);
+            }
             if(row.has("scope"))text.append("\n검사 범위: ").append(JSONObject.quote(row.optString("scope")));
             if(row.has("cert"))text.append("\n서명 인증서 SHA-256: ").append(row.optString("cert"));
         }
