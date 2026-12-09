@@ -1,0 +1,12 @@
+Échap Stalkerware Indicators of Compromise, Julien Voisin and Tek for Échap.
+Source: https://github.com/AssoEchap/stalkerware-indicators/blob/master/samples.csv
+License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Modification: extracted only the lowercase, unique SHA-256 column. The inventory includes monitoring software; a match identifies the file, not the circumstances of use.
+Bundled input SHA-256: 15012b7c5746d90d3bcf49638569dc01eba5faff00ec64c7c803cbc79a54352f
+
+DroidKungFu and SpyNote individual file fingerprints: Quark Engine Android Malware Family Analysis Reports, https://quark-engine.readthedocs.io/en/latest/malware_report.html
+EICAR test file identifier: https://knowledge.broadcom.com/external/article/285988/create-a-malicious-test-file-eicar.html
+APK signature verification: Android Open Source Project apksig 8.7.3, Apache License 2.0.
+
+ROM identification metadata: https://github.com/libretro/libretro-database/tree/493bd57d76085920649f3e2e07fb14c766fc638b/metadat
+Redump: PlayStation, PlayStation 2, PlayStation Portable. No-Intro: Game Boy, Game Boy Color, Game Boy Advance. Index uses size and SHA-1 for identification only.

@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">정밀검사</string>
+    <string name="open_page">앱에서 페이지 열기</string>
+    <string name="direct_download">파일 직접 받기</string>
+    <string name="link_prompt">게임 페이지는 앱에서 열고, 파일 주소는 바로 받을 수 있습니다.</string>
+    <string name="capture">격리함에 받기</string>
+    <string name="download_detected">다운로드할 파일</string>
+    <item type="id" name="browser_view" />
+    <string name="unsupported_link">이 방식은 격리 다운로드를 지원하지 않습니다.</string>
+    <string name="browser_error">페이지를 열 수 없습니다.</string>
+    <string name="share">정밀검사 · 격리 다운로드</string>
+    <string name="stored_count">보관 파일</string>
+    <string name="count_unit">개</string>
+    <string name="mixed_archive">혼합 ZIP</string>
+    <string name="sample_contents">모의 표식 3개 · 비교용 ROM 1개</string>
+    <color name="ink">#101319</color>
+    <style name="Aegis" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item><item name="android:windowBackground">@color/ink</item>
+        <item name="android:colorAccent">#ABD4E6</item><item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item><item name="android:colorBackground">@color/ink</item>
+    </style>
+</resources>
