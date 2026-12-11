@@ -32,7 +32,9 @@ public final class BrowserActivity extends Surface {
         });
         bar.addView(tool(R.drawable.ic_back,"뒤로",this::back),d(48),d(48));
         host=label("",15,FG,true);host.setSingleLine();host.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        weight(bar,host);bar.addView(tool(R.drawable.ic_close,"브라우저 닫기",this::finish),d(48),d(48));add(frame,bar,0);
+        weight(bar,host);
+        bar.addView(tool(R.drawable.ic_bookmark,"현재 사이트 저장",this::saveSite),d(48),d(48));
+        bar.addView(tool(R.drawable.ic_close,"브라우저 닫기",this::finish),d(48),d(48));add(frame,bar,0);
         ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         frame.addView(progress,-1,d(3));
         web=new WebView(this);web.setId(R.id.browser_view);frame.addView(web,-1,-1);setContentView(frame);
@@ -65,6 +67,19 @@ public final class BrowserActivity extends Surface {
         if(saved==null || web.restoreState(saved)==null)web.loadUrl(url);
     }
     private void back(){if(web.canGoBack())web.goBack();else finish();}
+    private void saveSite(){
+        String address=web.getUrl();
+        if(!allowed(address))return;
+        try{
+            var site=Vault.address(address);
+            sheet("현재 사이트 저장",site.toString(),(body,dialog)->
+                add(body,button("사이트 저장",R.drawable.ic_bookmark,true,()->{
+                    boolean added=new SavedSites(this).add(site);
+                    Toast.makeText(this,added?"사이트를 저장했습니다.":"이미 저장한 주소입니다.",Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                }),16));
+        }catch(IOException e){Toast.makeText(this,R.string.unsupported_link,Toast.LENGTH_SHORT).show();}
+    }
     private void confirm(String url,String agent,String disposition,String mime,long length){
         if(isFinishing()||isDestroyed()||(prompt!=null&&prompt.isShowing()))return;
         if(!allowed(url)){Toast.makeText(this,R.string.unsupported_link,Toast.LENGTH_LONG).show();return;}

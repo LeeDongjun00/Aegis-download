@@ -17,6 +17,8 @@ public final class MainActivity extends Surface implements Vault.Listener {
     private Vault vault;
     private LinearLayout frame,body;
     private String tab="vault",selected="",filter="전체",exportId="";
+    private String linkDraft="";
+    private EditText linkInput;
     private int exportIndex=-2;
     private boolean follow;
     private ScrollView scroll;
@@ -31,19 +33,23 @@ public final class MainActivity extends Surface implements Vault.Listener {
         if(state!=null){
             tab=state.getString("tab","vault");selected=state.getString("sel","");filter=state.getString("filter","전체");
             exportId=state.getString("export","");exportIndex=state.getInt("member",-2);follow=state.getBoolean("follow");
+            linkDraft=state.getString("linkDraft","");
         }
-        render();
         if(state==null){
             Intent i=getIntent();String raw=Intent.ACTION_SEND.equals(i.getAction())?i.getStringExtra(Intent.EXTRA_TEXT):
                 Intent.ACTION_VIEW.equals(i.getAction())?i.getDataString():null;
-            if(raw!=null)vault.main.post(()->{if(!isFinishing()&&!isDestroyed())addressDialog(raw.trim());});
+            if(raw!=null){
+                try{linkDraft=SharedLink.fromText(raw).toString();}catch(IOException e){linkDraft=raw.trim();}
+            }
         }
+        render();
     }
     @Override protected void onResume(){super.onResume();vault.listener=this;changed();}
     @Override protected void onPause(){if(vault.listener==this)vault.listener=null;super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("tab",tab);b.putString("sel",selected);b.putString("filter",filter);
         b.putString("export",exportId);b.putInt("member",exportIndex);b.putBoolean("follow",follow);
+        b.putString("linkDraft",linkInput==null?linkDraft:linkInput.getText().toString());
     }
     @Override public void changed(){
         if(isFinishing()||isDestroyed())return;
@@ -72,6 +78,7 @@ public final class MainActivity extends Surface implements Vault.Listener {
         if(open){vault.lastId="";follow=true;}vault.start(title,task);
     }
     void render(){
+        if(linkInput!=null){linkDraft=linkInput.getText().toString();linkInput=null;}
         navigateBack.setEnabled(!selected.isEmpty()||!tab.equals("vault"));
         int oldY=scroll==null?0:scroll.getScrollY();
         frame=box(false);frame.setBackgroundColor(BG);frame.setOnApplyWindowInsetsListener((v,in)->{
@@ -87,6 +94,7 @@ public final class MainActivity extends Surface implements Vault.Listener {
         }
         if(!selected.isEmpty()){try{detail(vault.load(selected));}catch(Exception e){selected="";home();}}
         else if(tab.equals("lab"))lab();else home();
+        if(tab.equals("vault")&&selected.isEmpty())addLinkComposer();
         LinearLayout nav=box(true);nav.setBackgroundColor(PANEL);pad(nav,20,8);navButton(nav,"격리함","vault",R.drawable.ic_tray);
         nav.addView(new View(this),d(8),1);navButton(nav,"검사 체험","lab",R.drawable.ic_lab);frame.addView(nav,-1,-2);
         ScrollView target=scroll;target.post(()->target.scrollTo(0,oldY));
@@ -106,12 +114,7 @@ public final class MainActivity extends Surface implements Vault.Listener {
         number.addView(label(Integer.toString(records.size()),44,FG,true));gap(number,5);
         number.addView(label(getString(R.string.count_unit),18,MUTED,false));add(count,number,6);weight(row,count);
         crest(row,82);add(hero,row,0);
-        LinearLayout primary=button("링크로 받기",R.drawable.ic_link,true,()->addressDialog(""));
-        LinearLayout secondary=button("기존 파일 검사",R.drawable.ic_file,false,this::pick);
-        var config=getResources().getConfiguration();
-        if(config.screenWidthDp>=360 && config.fontScale<=1.15f){
-            LinearLayout actions=box(true);weight(actions,primary);gap(actions,8);weight(actions,secondary);add(hero,actions,18);
-        }else{add(hero,primary,18);add(hero,secondary,8);}
+        add(hero,button("기존 파일 검사",R.drawable.ic_file,false,this::pick),18);
         add(body,hero,4);
         if(vault.activeConnection!=null)add(body,button("수신 중단",0,false,vault::pauseDownload),8);
         if(vault.phase.isEmpty())for(JSONObject pending:vault.pendingTransfers()){
@@ -119,7 +122,7 @@ public final class MainActivity extends Surface implements Vault.Listener {
             add(body,button("다시 받기 · "+pending.optString("name"),R.drawable.ic_down,false,()->sheet("중단된 다운로드",
                 pending.optString("name"),(b,d)->{
                     add(b,button("다시 받기",R.drawable.ic_down,true,()->{d.dismiss();download(url,pending.optString("page",null),pending.optString("agent",null),pending.optBoolean("game"),pending.optString("name"));}),8);
-                    if(pending.has("page"))add(b,button("페이지에서 새 링크 받기",R.drawable.ic_link,false,()->{d.dismiss();addressDialog(pending.optString("page"));}),8);
+                    if(pending.has("page"))add(b,button("페이지에서 새 링크 받기",R.drawable.ic_link,false,()->{d.dismiss();openBrowser(pending.optString("page"));}),8);
                     add(b,deleteButton("임시 파일 삭제",()->{new PartialDownload(vault.root,url).discard();d.dismiss();render();}),8);
                 })),8);
         }
@@ -136,6 +139,116 @@ public final class MainActivity extends Surface implements Vault.Listener {
         else{LinearLayout empty=box(false);empty.setGravity(Gravity.CENTER);pad(empty,16,30);
             empty.addView(icon(R.drawable.ic_tray,MUTED),d(26),d(26));TextView text=label(records.isEmpty()?"아직 받은 파일이 없습니다":filter+" 항목이 없습니다",15,MUTED,false);
             text.setGravity(Gravity.CENTER);add(empty,text,12);add(body,empty,8);}
+        SavedSites saved=new SavedSites(this);
+        List<SavedSites.Site> links=saved.list();
+        savedLinks(saved,links,false);
+        savedLinks(saved,links,true);
+    }
+    void savedLinks(SavedSites saved,List<SavedSites.Site> links,boolean downloads){
+        List<SavedSites.Site> sites=links.stream().filter(site->site.download()==downloads)
+            .collect(java.util.stream.Collectors.toList());
+        LinearLayout heading=box(true);
+        weight(heading,label(downloads?"ROM 다운로드 링크":"저장한 사이트",21,FG,true));
+        add(body,heading,36);
+        if(sites.isEmpty()){
+            add(body,label(downloads?"저장한 다운로드 링크가 없습니다.":"저장한 사이트가 없습니다.",15,MUTED,false),10);
+            return;
+        }
+        LinearLayout group=box(false);group.setBackground(shape(PANEL,0,18));group.setClipToOutline(true);
+        for(var site:sites){
+            if(group.getChildCount()>0)divider(group);
+            LinearLayout row=box(true),entry=box(false);
+            pad(row,12,8);pad(entry,6,6);
+            TextView name=label(site.title(),17,FG,true);
+            name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            add(entry,name,0);
+            TextView address=label(site.address().toString(),14,MUTED,false);
+            address.setSingleLine();
+            address.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            add(entry,address,4);
+            entry.setMinimumHeight(d(48));
+            touch(entry,PANEL,0,12,()->{
+                if(downloads)confirmSavedDownload(site);
+                else openBrowser(site.address().toString());
+            });
+            weight(row,entry);
+            gap(row,8);
+            row.addView(tool(R.drawable.ic_edit,site.title()+" 별칭 편집",()->siteEditor(saved,site)),d(48),d(48));
+            add(group,row,0);
+        }
+        add(body,group,8);
+    }
+    void siteEditor(SavedSites saved,SavedSites.Site site){
+        sheet("별칭 편집",site.address().toString(),(b,d)->{
+            EditText alias=linkField("별칭 (선택)",site.alias(),InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            alias.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+            add(b,alias,8);
+            add(b,button("저장",0,true,()->{
+                saved.rename(site.address(),alias.getText().toString());
+                d.dismiss();render();
+            }),16);
+            add(b,deleteButton("저장 주소 삭제",()->{
+                d.dismiss();
+                sheet("저장한 주소를 삭제할까요?",site.address().toString(),(confirm,dialog)->
+                    add(confirm,deleteButton("삭제",()->{saved.remove(site.address());dialog.dismiss();render();}),16));
+            }),8);
+        });
+    }
+    EditText linkField(String hint,String initial,int variation){
+        EditText field=new EditText(this);
+        field.setSingleLine(true);field.setInputType(InputType.TYPE_CLASS_TEXT|variation);
+        field.setTextColor(FG);field.setHintTextColor(MUTED);field.setBackground(shape(BG,LINE,12));
+        field.setMinHeight(d(50));pad(field,12,8);field.setHint(hint);field.setText(initial);
+        return field;
+    }
+    void addLinkComposer(){
+        LinearLayout row=box(true);
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setBackgroundColor(PANEL);pad(row,20,6);
+        EditText field=linkField("URL 붙여넣기",linkDraft,InputType.TYPE_TEXT_VARIATION_URI);
+        linkInput=field;
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        field.setOnEditorActionListener((view,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEND)return false;
+            submitLink(field);return true;
+        });
+        weight(row,field);gap(row,8);
+        ImageView send=icon(R.drawable.ic_send,BG);pad(send,14,14);send.setContentDescription("주소 보내기");
+        touch(send,ACCENT,0,24,()->submitLink(field));
+        row.addView(send,d(48),d(48));
+        add(frame,row,0);
+    }
+    void submitLink(EditText field){
+        java.net.URL address;
+        try{address=SharedLink.fromText(field.getText().toString());}
+        catch(IOException e){field.setError(e.getMessage());return;}
+        boolean looksLikeRom=address.getPath().toLowerCase(Locale.ROOT)
+            .matches(".*\\.(zip|7z|rar|iso|chd|cso|pbp|bin|cue|nes|sfc|smc|gb|gbc|gba|nds|n64|z64|v64|gcm|rvz|rom)$");
+        getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(field.getWindowToken(),0);
+        if(looksLikeRom){saveLink(field,address,true);return;}
+        sheet("사이트로 저장하시겠습니까?","ROM 다운로드 링크가 아닙니다.\n"+address,(b,d)->{
+            LinearLayout actions=box(true);
+            weight(actions,button("아니오",0,false,d::dismiss));gap(actions,8);
+            weight(actions,button("예",0,true,()->{d.dismiss();saveLink(field,address,false);}));
+            add(b,actions,16);
+        });
+    }
+    void saveLink(EditText field,java.net.URL address,boolean download){
+        if(!new SavedSites(this).add(address,download)){
+            field.setError("이미 저장한 주소입니다.");
+            return;
+        }
+        field.setText("");render();
+        Toast.makeText(this,download?"ROM 다운로드 링크에 저장했습니다.":"사이트에 저장했습니다.",Toast.LENGTH_SHORT).show();
+    }
+    void confirmSavedDownload(SavedSites.Site site){
+        sheet("격리함에 받을까요?",site.address().toString(),(b,d)->
+            add(b,button("격리함에 받기",R.drawable.ic_down,true,()->{
+                d.dismiss();
+                download(site.address().toString(),null,null,true,null);
+            }),16));
+    }
+    void openBrowser(String link){
+        startActivityForResult(new Intent(this,BrowserActivity.class).putExtra("url",link),13);
     }
     void resultRow(LinearLayout card,String title,String metadata,String status){
         TextView name=label(title,17,FG,true);name.setMaxLines(3);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -245,29 +358,12 @@ public final class MainActivity extends Surface implements Vault.Listener {
     });}
     interface Validate {String accept(String s);}
     void input(String title,String description,String hint,String initial,Validate ok){
-        input(title,description,hint,initial,ok,false);
-    }
-    void input(String title,String description,String hint,String initial,Validate ok,boolean web){
         sheet(title,description,(b,dialog)->{
-            EditText field=new EditText(this);field.setSingleLine(true);field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-            field.setTextColor(FG);field.setHintTextColor(MUTED);field.setBackground(shape(BG,LINE,12));field.setMinHeight(d(50));pad(field,12,8);
-            field.setHint(hint);field.setText(initial);add(b,field,14);TextView err=label("",14,RED,false);err.setVisibility(View.GONE);add(b,err,4);
-            if(web)add(b,button(getString(R.string.open_page),R.drawable.ic_link,true,()->{
-                try{String link=Vault.address(field.getText().toString()).toString();
-                    dialog.dismiss();startActivityForResult(new Intent(this,BrowserActivity.class).putExtra("url",link),13);
-                }catch(IOException e){err.setText(e.getMessage());err.setVisibility(View.VISIBLE);}
-            }),12);
-            add(b,button(web?getString(R.string.direct_download):title,0,!web,()->{String error=ok.accept(field.getText().toString());
+            EditText field=linkField(hint,initial,InputType.TYPE_TEXT_VARIATION_URI);
+            add(b,field,14);TextView err=label("",14,RED,false);err.setVisibility(View.GONE);add(b,err,4);
+            add(b,button(title,0,true,()->{String error=ok.accept(field.getText().toString());
                 if(error==null)dialog.dismiss();else{err.setText(error);err.setVisibility(View.VISIBLE);field.requestFocus();}}),12);
         });
-    }
-    void addressDialog(String url){input("격리 다운로드",getString(R.string.link_prompt),"https://",url,s->{
-        try{Vault.address(s);}catch(Exception e){return e.getMessage();}
-        if(!vault.phase.isEmpty())return "진행 중인 작업이 있습니다.";
-        download(s,null,null);return null;
-    },true);}
-    void download(String url,String page,String agent){
-        download(url,page,agent,false,null);
     }
     void download(String url,String page,String agent,boolean game,String expected){
         if(!vault.phase.isEmpty()){info("작업 진행 중",vault.phase);return;}
